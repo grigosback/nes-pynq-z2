@@ -5,9 +5,9 @@ recorded stream of button presses into its two controller ports. The presses pla
 [memory-corruption bug found by Mikola Lysenko](https://0fps.net/2026/12/30/finding-code-execution-in-world-1-2-of-super-mario-bros/)
 and from then on are executed as code: [NICE PIPES](https://nice-pipes-rny88g.voyager.site/) by Jameson Hodge.
 
-[![The board running the glitch: the level breaks up and Mario's head rises from a pipe](docs/demo.gif)](https://github.com/grigosback/nes-pynq-z2/releases/download/v1.0/nice-pipes-pynq-z2.mp4)
+[![The board running the glitch: the level breaks up and Mario's head rises from a pipe](docs/demo.gif)](https://youtu.be/uYIephNn-Zw)
 
-*Click the picture for a 50-second clip with sound.*
+*Click the picture to watch the whole run with sound on YouTube.*
 
 This project was written with Claude Code. The NES itself is the MiSTer core (see Credits).
 
