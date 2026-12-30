@@ -5,22 +5,32 @@ recorded stream of button presses into its two controller ports. The presses pla
 [memory-corruption bug found by Mikola Lysenko](https://0fps.net/2026/12/30/finding-code-execution-in-world-1-2-of-super-mario-bros/)
 and from then on are executed as code: [NICE PIPES](https://nice-pipes-rny88g.voyager.site/) by Jameson Hodge.
 
+[![The board running the glitch: the level breaks up and Mario's head rises from a pipe](docs/demo.gif)](https://github.com/grigosback/nes-pynq-z2/releases/download/v1.0/nice-pipes-pynq-z2.mp4)
+
+*Click the picture for a 50-second clip with sound.*
+
 This project was written with Claude Code. The NES itself is the MiSTer core (see Credits).
 
-**Status:** on 2026-12-30 the recording ran on the board with the default settings, triggered the bug and started the song.
-The HDMI output has only been checked in simulation so far.
+**Status:** works on the board. On 2026-12-30 the recording triggered the bug and played the whole song with the default
+settings, with picture and sound over HDMI.
 
 ## Use from Jupyter
 
 For a PYNQ-Z2 that runs the PYNQ 3.0.1 image.
 
-1. Copy the files in `pynq/` and `build/nes.bit` to a folder `nes` in the board's Jupyter directory.
+1. Copy the files in `pynq/` and `nes.bit` from the [latest release](https://github.com/grigosback/nes-pynq-z2/releases/latest)
+   (or your own `build/nes.bit`) to a folder `nes` in the board's Jupyter directory.
 2. Add your own dump of Super Mario Bros. (World) as `smb.nes`. No ROM is included; the notebook checks that it is the right version.
-3. `sh host/get_movie.sh` downloads the recording to `movies/nice-pipes.r08`; copy that to the same folder.
+3. Get the recording of button presses. It is Jameson Hodge's work and not included here; it comes from the
+   [NICE PIPES page](https://nice-pipes-rny88g.voyager.site/). `sh host/get_movie.sh` downloads it from there to
+   `movies/nice-pipes.r08`; copy that to the same folder.
 4. Open `nes.ipynb`, run the cells and click **Play recording**. The song starts about a minute in.
 
 The live picture skips frames and has no sound. **Save video** plays everything back in the browser at 60 fps with sound, and
 the HDMI port shows the game directly.
+
+The notebook sends the FPGA a heartbeat. If it stops, for example because the kernel was restarted, the console stops within
+about a second, so it can't keep writing into memory that Linux has given to something else.
 
 ## Use over JTAG, without Linux
 
@@ -59,7 +69,7 @@ with `nes.py restart` also `--point 0` to `14`.
 | `rtl/axi_regs.sv`, `rtl/top.sv` | registers and ROM loading over JTAG, clocks, HDMI |
 
 The ARM cores take no part in the console. They, or JTAG, only load the ROM and the recording, start it and collect
-the recorded frames.
+the recorded frames; the notebook also keeps the watchdog fed.
 The NES runs at 21.477273 MHz, the exact NTSC master clock.
 
 ## Credits and licence
