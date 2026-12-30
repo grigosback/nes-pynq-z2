@@ -3,7 +3,7 @@
 shows the picture live, and saves every frame and the sound to replay them in the browser.
 
 The FPGA writes frames and sound into two ring buffers in Linux's contiguous memory; a thread empties them."""
-import base64, hashlib, json, os, struct, threading, time, zlib
+import atexit, base64, hashlib, json, os, struct, threading, time, zlib
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,8 +67,13 @@ class Recording:
 
 
 class NES:
+    _current = None
+
     def __init__(self, bitfile=os.path.join(HERE, "nes.bit"), ring_frames=512):
         import pynq
+        if NES._current:                           # this notebook's own earlier console
+            NES._current.stop()
+        time.sleep(1.5)                            # one left by a dead notebook stops itself within a second
         pynq.Clocks.fclk0_mhz = 100                # the design makes all its clocks from this one
         pynq.Bitstream(bitfile).download()
         pynq.Clocks.fclk0_mhz = 100
@@ -77,6 +82,8 @@ class NES:
             r.write(0, r.read(0) & ~1)
         time.sleep(0.1)
         self._setup(pynq.MMIO(0x40000000, 0x40000), pynq.allocate, ring_frames)
+        NES._current = self
+        atexit.register(self.stop)
 
     def _setup(self, io, allocate, ring_frames):
         self.io, self.ring, self.aring = io, ring_frames, 1 << 20
@@ -86,6 +93,7 @@ class NES:
         self.sound = allocate((self.aring,), np.uint8)
         self.movie = allocate((1 << 20,), np.uint8)
         self.rec, self.vmirror, self._thread, self._stop = None, 0, None, threading.Event()
+        self._beat = None
 
     # ---- console
     def load_rom(self, path):
@@ -110,13 +118,16 @@ class NES:
             self.movie.flush()
         ctl = bool(movie) << 1 | nes_wiring << 2 | 1 << 3 | oam_corrupt << 4 | self.vmirror << 5 | align << 8 | point << 12 | fill << 16
         regs = [ctl, self.movie.device_address, (length + 7) & ~7, 0, 0, 0xFFFFFFFF, self.video.device_address,
-                self.sound.device_address, 0, self.ring - 1, self.aring - 1]
+                self.sound.device_address, 0, self.ring - 1, self.aring - 1, 100_000_000, 0]   # the last two: watchdog, 1 s
         for i, v in enumerate(regs):
             self.io.write(4 * i, v)
         time.sleep(0.02)
         self.rec = Recording() if record else None
         self._stop.clear()
         self.io.write(0, ctl | 1)
+        self._beating = True
+        self._beat = threading.Thread(target=self._heartbeat, daemon=True)
+        self._beat.start()
         time.sleep(0.05)                           # the counters of the last run are gone after this
         if record:
             self._thread = threading.Thread(target=self._record, args=(self.rec,), daemon=True)
@@ -128,8 +139,19 @@ class NES:
         if self._thread:
             self._thread.join()
             self._thread = None
+        if self._beat:
+            self._beating = False
+            self._beat.join()
+            self._beat = None
         self.io.write(0, 0)
         time.sleep(0.02)
+
+    def _heartbeat(self):
+        n = 0
+        while self._beating:                       # also while the last frames are being saved
+            n += 1
+            self.io.write(0x30, n)
+            time.sleep(0.1)
 
     def pads(self, one=0, two=0):
         """Holds buttons down (A 80, B 40, Select 20, Start 10, up 8, down 4, left 2, right 1) when no movie plays."""
@@ -138,7 +160,7 @@ class NES:
     @property
     def status(self):
         s = self.io.read(0x4C)
-        return dict(frames=self.io.read(0x44), strobes=self.io.read(0x48), locked=s & 1, starved=s >> 1 & 1, overflow=s >> 2 & 1,
+        return dict(frames=self.io.read(0x44), strobes=self.io.read(0x48), locked=s & 1, starved=s >> 1 & 1, overflow=s >> 2 & 1, abandoned=s >> 4 & 1,
                     audio_bytes=self.io.read(0x50))
 
     def ram(self):

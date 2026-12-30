@@ -53,6 +53,18 @@ module tb_glue;
 		rready = 0;
 	endtask
 
+	// ---- watchdog
+	logic wrun = 0, wgo, wexp; logic [31:0] wlim = 50, wbeat = 0;
+	watchdog wd (.clk, .run(wrun), .limit(wlim), .beat(wbeat), .go(wgo), .expired(wexp));
+	task automatic dog();
+		wrun = 1; repeat (20) begin repeat (30) @(posedge clk); #1 wbeat++; check(wgo && !wexp, "watchdog fed"); end
+		repeat (60) @(posedge clk); #1 check(!wgo && wexp, "watchdog expired");
+		wbeat++; repeat (10) @(posedge clk); #1 check(!wgo, "watchdog stays expired");
+		wrun = 0; repeat (3) @(posedge clk); #1 wrun = 1; repeat (3) @(posedge clk); #1 check(wgo && !wexp, "watchdog restart");
+		wrun = 0; repeat (3) @(posedge clk); #1 wlim = 0; wrun = 1; repeat (200) @(posedge clk); #1 check(wgo && !wexp, "watchdog off");
+		$display("watchdog done, errors %0d", errors);
+	endtask
+
 	// ---- DDR models
 	logic [7:0]  mem [1 << 21];
 	logic        run = 0, r_arv, r_arr = 0, r_rv = 0, r_rl = 0, r_rr, rec_valid, rec_pop = 0;
@@ -120,6 +132,7 @@ module tb_glue;
 		for (int i = 0; i < LEN + 256; i++) mem[32'h1000 + i] = 8'((i * 7) ^ (i >> 8));
 		repeat (10) @(posedge clk); #1 rst_n = 1;
 		fork
+			dog();
 			begin : bus
 				wr(32'h40010000, 16, 32'h11000000); wr(32'h40017FC0, 16, 32'h22000000); wr(32'h40021FFC, 1, 32'h33000000);
 				wr(32'h40000004, 3, 32'h44000000);

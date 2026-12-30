@@ -5,11 +5,12 @@
 //  00 [0] run [1] replay [2] NES-001 reset wiring     40 "NES1"
 //     [3] record [4] OAM corruption [5] v. mirroring  44 frames since power-on
 //     [10:8] CPU/PPU alignment [15:12] /RES point     48 controller strobes since power-on
-//     [23:16] RAM fill                                4C [0] PLLs locked [1] starved [2] recorder overflow [3] paused
+//     [23:16] RAM fill                                4C [0] PLLs locked [1] starved [2] recorder overflow [3] paused [4] watchdog expired
 //  04 recording base  08 recording length             50 recorded audio bytes
 //  0C pause at frame (0: never)
 //  10 record from frame  14 frames to record
 //  18 video base  1C audio base   20 [7:0] pad 1 [15:8] pad 2
+//  2C watchdog limit in 10 ns units (0: off)  30 heartbeat, change it to keep the console running
 //  24 video ring: frames - 1  28 audio ring: bytes - 1 (powers of two; 0: no ring)
 module top (
 	inout  wire [14:0] DDR_addr,
@@ -105,6 +106,9 @@ module top (
 		.rvalid(gp_rvalid), .rlast(gp_rlast), .bid(gp_bid), .rid(gp_rid), .rdata(gp_rdata),
 		.ctl, .sts, .mem_addr, .mem_wdata, .prg_we, .chr_we, .ram_q);
 
+	logic go, expired;
+	watchdog wdog (.clk(clk100), .run(ctl[0][0]), .limit(ctl[11]), .beat(ctl[12]), .go, .expired);
+
 	// ------------------------------------------------------------ NES
 	// `run` starts the reader at once and the console 8192 clocks later, when the FIFO is full and the RAM clear.
 	(* ASYNC_REG = "TRUE" *) logic [2:0] run_s = '0;
@@ -112,7 +116,7 @@ module top (
 	logic        cold = 1'b1;
 	(* ASYNC_REG = "TRUE" *) logic [5:0] b_s1 = '0, b_s2 = '0;
 	always_ff @(posedge nes_clk) begin
-		run_s <= {run_s[1:0], ctl[0][0] & nes_lock};
+		run_s <= {run_s[1:0], go};
 		if (!run_s[2])      boot <= '0;
 		else if (!boot[13]) boot <= boot + 14'd1;
 		cold <= ~boot[13];
@@ -135,7 +139,7 @@ module top (
 		.host_clk(clk100), .host_addr(mem_addr), .host_wdata(mem_wdata), .host_prg_we(prg_we), .host_chr_we(chr_we), .host_ram_q(ram_q),
 		.px_we, .px_x, .px_y, .px, .frame_end, .frame, .audio, .strobes, .starved, .paused);
 
-	ddr_reader reader (.clk(clk100), .run(ctl[0][0] & ctl[0][1]), .base(ctl[1]), .len(ctl[2]), .araddr(hp_araddr), .arvalid(hp_arvalid),
+	ddr_reader reader (.clk(clk100), .run(go & ctl[0][1]), .base(ctl[1]), .len(ctl[2]), .araddr(hp_araddr), .arvalid(hp_arvalid),
 		.arready(hp_arready), .rdata(hp_rdata), .rvalid(hp_rvalid), .rlast(hp_rlast), .rready(hp_rready),
 		.nes_clk, .rec_data, .rec_valid, .rec_pop);
 
@@ -153,7 +157,7 @@ module top (
 		sts[0] = 32'h4E455331;
 		sts[1] = st[31:0];
 		sts[2] = st[63:32];
-		sts[3] = {28'd0, st[96], st[97], st[98], &lk2};
+		sts[3] = {27'd0, expired, st[96], st[97], st[98], &lk2};
 		sts[4] = st[95:64];
 	end
 

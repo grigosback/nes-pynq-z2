@@ -71,3 +71,28 @@ module axi_regs (
 		end
 	end
 endmodule
+
+// Stops the console when the program that started it is gone: with limit > 0, `beat` must change at least every
+// `limit` clocks. The FPGA would otherwise keep writing frames into memory that Linux has given to someone else.
+module watchdog (
+	input  logic        clk,
+	input  logic        run,
+	input  logic [31:0] limit, beat,
+	output logic        go = 1'b0,
+	output logic        expired = 1'b0
+);
+	logic [31:0] n = '0, last = '0;
+	always_ff @(posedge clk) begin
+		last <= beat;
+		go   <= run & ~expired;
+		if (!run) begin
+			n       <= 32'd0;
+			expired <= 1'b0;
+		end else if (beat != last || limit == 32'd0)
+			n <= 32'd0;
+		else if (n >= limit)
+			expired <= 1'b1;             // stays until run is taken away
+		else
+			n <= n + 32'd1;
+	end
+endmodule
