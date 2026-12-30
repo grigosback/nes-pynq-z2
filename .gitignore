@@ -1,0 +1,15 @@
+build/
+sim/obj/
+roms/*
+movies/*
+!roms/README.md
+!movies/README.md
+*.nes
+*.jou
+*.log
+.Xil/
+out/
+clockInfo.txt
+__pycache__/
+pynq/nes.bit
+pynq/recording.html

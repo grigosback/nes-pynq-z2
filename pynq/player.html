@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>NES recording</title>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<style>body{margin:0;background:#111;color:#ddd;font:14px sans-serif}canvas{display:block;width:768px;max-width:100%;image-rendering:pixelated}
+#c{display:flex;gap:10px;align-items:center;padding:8px;max-width:752px}#s{flex:1}button{width:70px}</style></head><body>
+<canvas id="v" width="256" height="240"></canvas>
+<div id="c"><button id="b">Play</button><input id="s" type="range" min="0" value="0"><span id="t"></span></div>
+<script>
+/*DATA*/
+const raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const inflate=async s=>new Uint8Array(await new Response(new Blob([raw(s)]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+const pal=raw(M.pal),lut=new Uint32Array(256),N=256*240;
+for(let i=0;i<256;i++){const c=(i&63)*3,k=i&128?.75:1;lut[i]=(255<<24|pal[c+2]*k<<16|pal[c+1]*k<<8|pal[c]*k)>>>0}
+const cv=document.getElementById("v").getContext("2d"),img=cv.createImageData(256,240),px=new Uint32Array(img.data.buffer);
+const $=i=>document.getElementById(i),cache=new Map();
+function block(i){                                  // a decoded block, kept while it is near the play position
+ if(i>=V.length)return null;
+ if(!cache.has(i)){cache.set(i,inflate(V[i]).then(d=>{for(let p=N;p<d.length;p++)d[p]^=d[p-N];return d}));
+  if(cache.size>6)cache.delete(cache.keys().next().value)}
+ return cache.get(i)}
+let ac,buf,src,t0=0,pos=0,on=false,shown=-1;
+$("s").max=M.frames-1;
+async function draw(f){const b=f/M.group|0,d=await block(b);block(b+1);if(!d)return;
+ const o=(f%M.group)*N;for(let i=0;i<N;i++)px[i]=lut[d[o+i]];cv.putImageData(img,0,0);shown=f;
+ $("s").value=f;$("t").textContent=(f/M.fps).toFixed(1)+" s / frame "+f}
+async function play(){
+ if(!ac){ac=new AudioContext();const d=await inflate(A),s=new Int16Array(d.buffer,0,d.length>>1);
+  buf=ac.createBuffer(1,Math.max(s.length,1),M.rate);const c=buf.getChannelData(0);for(let i=0;i<s.length;i++)c[i]=s[i]/32768}
+ await ac.resume();if(pos>=M.frames-1)pos=0;
+ src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);t0=ac.currentTime+.05-pos/M.fps;src.start(ac.currentTime+.05,pos/M.fps);
+ on=true;$("b").textContent="Pause";tick()}
+function halt(){on=false;$("b").textContent="Play";if(src){src.stop();src=null}}
+async function tick(){if(!on)return;
+ pos=Math.min(M.frames-1,Math.max(0,Math.floor((ac.currentTime-t0)*M.fps)));if(pos!=shown)await draw(pos);
+ if(pos>=M.frames-1)halt();else requestAnimationFrame(tick)}
+$("b").onclick=()=>on?halt():play();
+$("s").oninput=async()=>{const r=on;halt();pos=+$("s").value;await draw(pos);if(r)play()};
+draw(0).then(()=>document.title="NES recording (ready)");
+</script></body></html>
